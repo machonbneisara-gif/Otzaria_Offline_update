@@ -1316,7 +1316,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (IsTemporaryLocation(stub_dir)) {
     return ReportTemporaryLocation();
   }
-  if (IsOnSystemDrive(stub_dir)) {
+  if (IsOnSystemDrive(stub_dir) && FALSE) {
     return ReportSystemDrive();
   }
 
