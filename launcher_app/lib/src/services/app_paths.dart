@@ -97,7 +97,7 @@ class AppPaths {
     final windows = isWindows ?? Platform.isWindows;
     final executable = resolvedExecutable ?? Platform.resolvedExecutable;
     final dataDir = p.join(
-      executableRoot(executable, isMacOS: macOS),
+      (windows ? externalDataRoot(environment ?? Platform.environment, windows: windows) : null) ?? executableRoot(executable, isMacOS: macOS),
       dirName,
     );
     if (macOS && executable.contains('/AppTranslocation/')) {
@@ -121,7 +121,7 @@ class AppPaths {
     final env = environment ?? Platform.environment;
     // נתיב ה-stub קיים רק בהרצה הארוזה, ולכן `flutter run` ובדיקות פטורים.
     final stubPath = env[LauncherInstallLayout.stubPathEnvVar] ?? '';
-    if (windows && isOnSystemDrive(stubPath, systemDrive: env['SystemDrive'])) {
+    if (windows && isOnSystemDrive(stubPath, systemDrive: env['SystemDrive']) && externalDataRoot(env, windows: windows) == null) {
       throw AppPathsException(
         message: AppL10n.strings.setupError.systemDrive,
         attemptedDir: p.windows.dirname(stubPath),
@@ -190,7 +190,7 @@ class AppPaths {
 
   /// `true` כש-[path] יושב על כונן המערכת. נתיב רשת (UNC) וכל אות כונן אחרת,
   /// כולל כונן קבוע חיצוני, מותרים — הכלי נוסע בין מחשבים ואינו שייך לאחד מהם.
-  static bool isOnSystemDrive(String path, {required String? systemDrive}) {
+  static String? externalDataRoot(Map<String, String> env, {required bool windows}) { if (!windows) return null; final stub = env[LauncherInstallLayout.stubPathEnvVar] ?? ''; final systemDrive = env['SystemDrive']; if (stub.isEmpty || !isOnSystemDrive(stub, systemDrive: systemDrive)) { return null; } final systemLetter = _driveLetter(systemDrive ?? ''); final present = GetLogicalDrives(); for (var i = 0; i < 26; i++) { if (present & (1 << i) == 0) continue; final letter = String.fromCharCode(65 + i); if (letter == systemLetter) continue; final root = '$letter:\'; if (Directory(p.join(root, dirName)).existsSync()) return root; } return null; } static bool isOnSystemDrive(String path, {required String? systemDrive}) {
     final pathLetter = _driveLetter(path);
     final systemLetter = _driveLetter(systemDrive ?? '');
     return pathLetter != null && pathLetter == systemLetter;
