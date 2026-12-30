@@ -371,7 +371,7 @@ void main() {
             isMacOS: false,
             isWindows: true,
             tempDirs: const [],
-            externalRoots: const [],
+            externalDrives: const [],
           ),
           overrides,
         ),
@@ -386,25 +386,72 @@ void main() {
       expect(overrides.createdFiles, isEmpty);
     });
 
-    test('a drive that throws is skipped and the next one is used', () async {
-      final usb = await Directory.systemTemp.createTemp('app-paths-usb-');
-      addTearDown(() => usb.delete(recursive: true));
-      Directory(p.join(usb.path, AppPaths.dirName)).createSync();
-      final paths = await IOOverrides.runWithIOOverrides(
-        () => AppPaths.resolve(
-          resolvedExecutable: r'C:\Otzaria\app-files\launcher_app.exe',
-          environment: const {
-            'OTZARIA_LAUNCHER_STUB': r'C:\Otzaria\Otzaria-Updates.exe',
-            'SystemDrive': 'C:',
-          },
-          isMacOS: false,
-          isWindows: true,
-          tempDirs: const [],
-          externalRoots: ['not-ready', usb.path],
-        ),
-        _NotReadyDriveOverrides('not-ready'),
-      );
-      expect(paths.dataDir, p.join(usb.path, AppPaths.dirName));
+    group('running from C: with the data on another drive', () {
+      late Directory usb;
+      setUp(() async {
+        usb = await Directory.systemTemp.createTemp('app-paths-usb-');
+      });
+      tearDown(() => usb.delete(recursive: true));
+
+      DriveCandidate drive(String root, {bool removable = true}) =>
+          (root: root, type: 'test', removable: removable, searched: true);
+
+      Future<AppPaths> resolveWith(List<DriveCandidate> drives) =>
+          AppPaths.resolve(
+            resolvedExecutable: r'C:\Otzaria\app-files\launcher_app.exe',
+            environment: const {
+              'OTZARIA_LAUNCHER_STUB': r'C:\Otzaria\Otzaria-Updates.exe',
+              'SystemDrive': 'C:',
+            },
+            isMacOS: false,
+            isWindows: true,
+            tempDirs: const [],
+            externalDrives: drives,
+          );
+
+      String makeData(List<String> parts) {
+        final dir = p.joinAll([usb.path, ...parts, AppPaths.dirName]);
+        Directory(dir).createSync(recursive: true);
+        return dir;
+      }
+
+      test('an unreadable drive is skipped and the next one is used', () async {
+        final data = makeData(['app-files']);
+        final missing = p.join(usb.path, 'not-ready');
+        final paths = await resolveWith([drive(missing), drive(usb.path)]);
+        expect(paths.dataDir, data);
+      });
+
+      test('the tool folder wins over a bare folder at the root', () async {
+        makeData([]);
+        final data = makeData(['Otzaria', 'app-files']);
+        expect((await resolveWith([drive(usb.path)])).dataDir, data);
+      });
+
+      test('a tool folder two levels down is found', () async {
+        final data = makeData(['a', 'b', 'app-files']);
+        expect((await resolveWith([drive(usb.path)])).dataDir, data);
+      });
+
+      test('a bare folder at the root is used when it is alone', () async {
+        final data = makeData([]);
+        expect((await resolveWith([drive(usb.path)])).dataDir, data);
+      });
+
+      test('a single empty stick gets app-files at its root', () async {
+        final paths = await resolveWith([drive(usb.path)]);
+        expect(paths.dataDir, p.join(usb.path, 'app-files', AppPaths.dirName));
+      });
+
+      test('an empty fixed disk is refused and named in the message', () async {
+        await expectLater(
+          resolveWith([drive(usb.path, removable: false)]),
+          throwsA(isA<AppPathsException>()
+              .having((e) => e.kind, 'kind', AppPathsFailure.systemDrive)
+              .having((e) => e.message, 'message', contains(usb.path))),
+        );
+        expect(usb.listSync(), isEmpty);
+      });
     });
 
     test('מחוץ לווינדוס אין חסימה, גם כשנתיב ה-stub על C:', () async {
@@ -909,33 +956,4 @@ final class _TrackingFileIOOverrides extends IOOverrides {
     paths.add(path);
     return super.createFile(path);
   }
-}
-
-/// Windows answers ERROR_NOT_READY for an empty card reader or DVD drive.
-final class _NotReadyDriveOverrides extends IOOverrides {
-  _NotReadyDriveOverrides(this.root);
-
-  final String root;
-
-  @override
-  Directory createDirectory(String path) {
-    final real = super.createDirectory(path);
-    return p.isWithin(root, path) ? _NotReadyDirectory(real) : real;
-  }
-}
-
-class _NotReadyDirectory implements Directory {
-  _NotReadyDirectory(this._real);
-
-  final Directory _real;
-
-  @override
-  String get path => _real.path;
-
-  @override
-  bool existsSync() => throw FileSystemException(
-      'Exists failed', path, const OSError('The device is not ready', 21));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

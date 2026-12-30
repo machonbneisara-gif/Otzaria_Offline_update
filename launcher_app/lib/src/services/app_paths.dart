@@ -12,6 +12,14 @@ import 'package:win32/win32.dart';
 import '../self_update/launcher_install_layout.dart';
 import 'machine_state_migration.dart';
 
+/// A drive other than the system drive, as Windows reports it.
+typedef DriveCandidate = ({
+  String root,
+  String type,
+  bool removable,
+  bool searched,
+});
+
 enum AppPathsFailure {
   cannotWrite,
   driveFull,
@@ -92,7 +100,7 @@ class AppPaths {
     bool? isMacOS,
     bool? isWindows,
     List<String>? tempDirs,
-    List<String>? externalRoots,
+    List<DriveCandidate>? externalDrives,
   }) async {
     final macOS = isMacOS ?? Platform.isMacOS;
     final windows = isWindows ?? Platform.isWindows;
@@ -101,11 +109,12 @@ class AppPaths {
     final stubPath = env[LauncherInstallLayout.stubPathEnvVar] ?? '';
     final onSystemDrive =
         windows && isOnSystemDrive(stubPath, systemDrive: env['SystemDrive']);
-    final externalRoot = onSystemDrive
+    final external = onSystemDrive
         ? findExternalDataRoot(
-            externalRoots ?? _portableDriveRoots(env['SystemDrive']),
+            externalDrives ?? _otherDrives(env['SystemDrive']),
           )
         : null;
+    final externalRoot = external?.root;
     final dataDir = p.join(
       externalRoot ?? executableRoot(executable, isMacOS: macOS),
       dirName,
@@ -130,7 +139,10 @@ class AppPaths {
     }
     if (onSystemDrive && externalRoot == null) {
       throw AppPathsException(
-        message: AppL10n.strings.setupError.systemDrive,
+        message: [
+          AppL10n.strings.setupError.systemDrive,
+          ...external!.report,
+        ].join('\n'),
         attemptedDir: p.windows.dirname(stubPath),
         kind: AppPathsFailure.systemDrive,
       );
@@ -203,24 +215,89 @@ class AppPaths {
     return pathLetter != null && pathLetter == systemLetter;
   }
 
-  /// The first drive that already holds an [dirName] folder, or `null`.
-  static String? findExternalDataRoot(Iterable<String> roots) {
-    for (final root in roots) {
-      try {
-        if (Directory(p.join(root, dirName)).existsSync()) return root;
-      } on FileSystemException {
-        // An empty card reader or a blocked drive throws instead of `false`.
+  /// The folder on another drive that holds [dirName], and what was checked.
+  ///
+  /// The tool on the offline computer reads the copy inside its own
+  /// `app-files`, so that one wins over a bare folder at the drive root.
+  static ({String? root, List<String> report}) findExternalDataRoot(
+    List<DriveCandidate> drives,
+  ) {
+    final report = <String>[];
+    final ready = <DriveCandidate>[];
+    String? bareRoot;
+    for (final drive in drives) {
+      if (!drive.searched) {
+        report.add('${drive.root} ${drive.type}: skipped');
         continue;
+      }
+      try {
+        // Throws for an empty card reader or a blocked drive.
+        final top = Directory(drive.root).listSync(followLinks: false);
+        final found = _payloadDirWithData(drive.root, top);
+        if (found != null) return (root: found, report: const []);
+        if (Directory(p.join(drive.root, dirName)).existsSync()) {
+          bareRoot ??= drive.root;
+        }
+        ready.add(drive);
+        report.add('${drive.root} ${drive.type}: no $dirName folder');
+      } on FileSystemException catch (e) {
+        report.add('${drive.root} ${drive.type}: ${e.osError ?? e.message}');
+      }
+    }
+    if (bareRoot != null) return (root: bareRoot, report: const []);
+
+    final sticks = ready.where((drive) => drive.removable).toList();
+    if (sticks.length == 1) {
+      final root = p.join(
+        sticks.single.root,
+        LauncherInstallLayout.payloadDirName,
+      );
+      return (root: root, report: const []);
+    }
+    if (drives.isEmpty) return (root: null, report: const []);
+    return (root: null, report: report);
+  }
+
+  /// `app-files` holding [dirName]: at the root or up to two folders down.
+  static String? _payloadDirWithData(
+    String root,
+    List<FileSystemEntity> top,
+  ) {
+    String? inside(String parent) {
+      final payload = p.join(parent, LauncherInstallLayout.payloadDirName);
+      return Directory(p.join(payload, dirName)).existsSync() ? payload : null;
+    }
+
+    final atRoot = inside(root);
+    if (atRoot != null) return atRoot;
+    final folders = top.whereType<Directory>().toList();
+    for (final folder in folders) {
+      try {
+        final found = inside(folder.path);
+        if (found != null) return found;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    for (final folder in folders) {
+      try {
+        for (final child in folder.listSync(followLinks: false)) {
+          if (child is! Directory) continue;
+          final found = inside(child.path);
+          if (found != null) return found;
+        }
+      } on FileSystemException {
+        continue; // `System Volume Information` is always denied.
       }
     }
     return null;
   }
 
-  /// Optical and network drives are skipped: probing them can block startup.
-  static List<String> _portableDriveRoots(String? systemDrive) {
+  /// Optical and network drives are not searched: probing them can block.
+  static List<DriveCandidate> _otherDrives(String? systemDrive) {
     final systemLetter = _driveLetter(systemDrive ?? '');
     final present = GetLogicalDrives();
-    final roots = <String>[];
+    final drives = <DriveCandidate>[];
     for (var i = 0; i < 26; i++) {
       final letter = String.fromCharCode(65 + i);
       if (present & (1 << i) == 0 || letter == systemLetter) continue;
@@ -228,12 +305,28 @@ class AppPaths {
       final native = root.toNativeUtf16();
       try {
         final type = GetDriveType(native);
-        if (type == DRIVE_REMOVABLE || type == DRIVE_FIXED) roots.add(root);
+        drives.add((
+          root: root,
+          type: switch (type) {
+            DRIVE_REMOVABLE => 'removable',
+            DRIVE_FIXED => 'fixed',
+            DRIVE_REMOTE => 'network',
+            DRIVE_CDROM => 'CD/DVD',
+            _ => 'type $type',
+          },
+          removable: type == DRIVE_REMOVABLE,
+          searched: type == DRIVE_REMOVABLE || type == DRIVE_FIXED,
+        ));
       } finally {
         malloc.free(native);
       }
     }
-    return roots;
+    if (drives.isEmpty) {
+      drives.add(
+        (root: '-', type: 'no other drive', removable: false, searched: false),
+      );
+    }
+    return drives;
   }
 
   static String? _driveLetter(String path) {
