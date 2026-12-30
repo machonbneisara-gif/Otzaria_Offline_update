@@ -371,6 +371,7 @@ void main() {
             isMacOS: false,
             isWindows: true,
             tempDirs: const [],
+            externalRoots: const [],
           ),
           overrides,
         ),
@@ -383,6 +384,27 @@ void main() {
       );
       expect(overrides.createdDirs, isEmpty);
       expect(overrides.createdFiles, isEmpty);
+    });
+
+    test('a drive that throws is skipped and the next one is used', () async {
+      final usb = await Directory.systemTemp.createTemp('app-paths-usb-');
+      addTearDown(() => usb.delete(recursive: true));
+      Directory(p.join(usb.path, AppPaths.dirName)).createSync();
+      final paths = await IOOverrides.runWithIOOverrides(
+        () => AppPaths.resolve(
+          resolvedExecutable: r'C:\Otzaria\app-files\launcher_app.exe',
+          environment: const {
+            'OTZARIA_LAUNCHER_STUB': r'C:\Otzaria\Otzaria-Updates.exe',
+            'SystemDrive': 'C:',
+          },
+          isMacOS: false,
+          isWindows: true,
+          tempDirs: const [],
+          externalRoots: ['not-ready', usb.path],
+        ),
+        _NotReadyDriveOverrides('not-ready'),
+      );
+      expect(paths.dataDir, p.join(usb.path, AppPaths.dirName));
     });
 
     test('מחוץ לווינדוס אין חסימה, גם כשנתיב ה-stub על C:', () async {
@@ -887,4 +909,33 @@ final class _TrackingFileIOOverrides extends IOOverrides {
     paths.add(path);
     return super.createFile(path);
   }
+}
+
+/// Windows answers ERROR_NOT_READY for an empty card reader or DVD drive.
+final class _NotReadyDriveOverrides extends IOOverrides {
+  _NotReadyDriveOverrides(this.root);
+
+  final String root;
+
+  @override
+  Directory createDirectory(String path) {
+    final real = super.createDirectory(path);
+    return p.isWithin(root, path) ? _NotReadyDirectory(real) : real;
+  }
+}
+
+class _NotReadyDirectory implements Directory {
+  _NotReadyDirectory(this._real);
+
+  final Directory _real;
+
+  @override
+  String get path => _real.path;
+
+  @override
+  bool existsSync() => throw FileSystemException(
+      'Exists failed', path, const OSError('The device is not ready', 21));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

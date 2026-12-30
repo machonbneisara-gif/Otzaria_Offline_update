@@ -92,12 +92,22 @@ class AppPaths {
     bool? isMacOS,
     bool? isWindows,
     List<String>? tempDirs,
+    List<String>? externalRoots,
   }) async {
     final macOS = isMacOS ?? Platform.isMacOS;
     final windows = isWindows ?? Platform.isWindows;
     final executable = resolvedExecutable ?? Platform.resolvedExecutable;
+    final env = environment ?? Platform.environment;
+    final stubPath = env[LauncherInstallLayout.stubPathEnvVar] ?? '';
+    final onSystemDrive =
+        windows && isOnSystemDrive(stubPath, systemDrive: env['SystemDrive']);
+    final externalRoot = onSystemDrive
+        ? findExternalDataRoot(
+            externalRoots ?? _portableDriveRoots(env['SystemDrive']),
+          )
+        : null;
     final dataDir = p.join(
-      (windows ? externalDataRoot(environment ?? Platform.environment, windows: windows) : null) ?? executableRoot(executable, isMacOS: macOS),
+      externalRoot ?? executableRoot(executable, isMacOS: macOS),
       dirName,
     );
     if (macOS && executable.contains('/AppTranslocation/')) {
@@ -118,10 +128,7 @@ class AppPaths {
         kind: AppPathsFailure.runningFromTemp,
       );
     }
-    final env = environment ?? Platform.environment;
-    // נתיב ה-stub קיים רק בהרצה הארוזה, ולכן `flutter run` ובדיקות פטורים.
-    final stubPath = env[LauncherInstallLayout.stubPathEnvVar] ?? '';
-    if (windows && isOnSystemDrive(stubPath, systemDrive: env['SystemDrive']) && externalDataRoot(env, windows: windows) == null) {
+    if (onSystemDrive && externalRoot == null) {
       throw AppPathsException(
         message: AppL10n.strings.setupError.systemDrive,
         attemptedDir: p.windows.dirname(stubPath),
@@ -190,10 +197,43 @@ class AppPaths {
 
   /// `true` כש-[path] יושב על כונן המערכת. נתיב רשת (UNC) וכל אות כונן אחרת,
   /// כולל כונן קבוע חיצוני, מותרים — הכלי נוסע בין מחשבים ואינו שייך לאחד מהם.
-  static String? externalDataRoot(Map<String, String> env, {required bool windows}) { if (!windows) return null; final stub = env[LauncherInstallLayout.stubPathEnvVar] ?? ''; final systemDrive = env['SystemDrive']; if (stub.isEmpty || !isOnSystemDrive(stub, systemDrive: systemDrive)) { return null; } final systemLetter = _driveLetter(systemDrive ?? ''); final present = GetLogicalDrives(); for (var i = 0; i < 26; i++) { if (present & (1 << i) == 0) continue; final letter = String.fromCharCode(65 + i); if (letter == systemLetter) continue; final root = (letter + ':' + p.windows.separator); if (Directory(p.join(root, dirName)).existsSync()) return root; } return null; } static bool isOnSystemDrive(String path, {required String? systemDrive}) {
+  static bool isOnSystemDrive(String path, {required String? systemDrive}) {
     final pathLetter = _driveLetter(path);
     final systemLetter = _driveLetter(systemDrive ?? '');
     return pathLetter != null && pathLetter == systemLetter;
+  }
+
+  /// The first drive that already holds an [dirName] folder, or `null`.
+  static String? findExternalDataRoot(Iterable<String> roots) {
+    for (final root in roots) {
+      try {
+        if (Directory(p.join(root, dirName)).existsSync()) return root;
+      } on FileSystemException {
+        // An empty card reader or a blocked drive throws instead of `false`.
+        continue;
+      }
+    }
+    return null;
+  }
+
+  /// Optical and network drives are skipped: probing them can block startup.
+  static List<String> _portableDriveRoots(String? systemDrive) {
+    final systemLetter = _driveLetter(systemDrive ?? '');
+    final present = GetLogicalDrives();
+    final roots = <String>[];
+    for (var i = 0; i < 26; i++) {
+      final letter = String.fromCharCode(65 + i);
+      if (present & (1 << i) == 0 || letter == systemLetter) continue;
+      final root = '$letter:\\';
+      final native = root.toNativeUtf16();
+      try {
+        final type = GetDriveType(native);
+        if (type == DRIVE_REMOVABLE || type == DRIVE_FIXED) roots.add(root);
+      } finally {
+        malloc.free(native);
+      }
+    }
+    return roots;
   }
 
   static String? _driveLetter(String path) {

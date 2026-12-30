@@ -10,6 +10,7 @@ import 'package:library_manager/library_manager.dart' show installTimingSink;
 import 'package:otzaria_downloads/otzaria_downloads.dart' as downloads;
 import 'package:otzaria_l10n/otzaria_l10n.dart';
 import 'package:otzaria_manager/otzaria_manager.dart' show OtzariaInstaller;
+import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import 'src/app_report/launcher_crash_session.dart';
@@ -110,6 +111,15 @@ void main() {
         paths = await AppPaths.resolve();
       } on AppPathsException catch (e) {
         await _showSetupError(e);
+        return;
+      } catch (e) {
+        // Escaping here means no first frame: the splash would stay forever.
+        await _showSetupError(
+          AppPathsException(
+            message: '$e',
+            attemptedDir: p.dirname(Platform.resolvedExecutable),
+          ),
+        );
         return;
       }
       final instanceLock = await InstanceLock.acquire(paths.stateFilesDir);
