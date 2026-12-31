@@ -2522,6 +2522,16 @@ abstract class CustomAppsStrings {
   String get removeDialogConfirm;
   String removedSnack(String name);
 
+  // ── Programs home (`programsEdition`) ──
+  String get programsTitle;
+  String get programsSubtitle;
+  String get otzariaCardDescription;
+  String get otzariaCardTitle;
+  String get openOtzariaButton;
+  String get otzariaTaskChip;
+  String get programsEmptyTitle;
+  String get programsEmptyBody;
+
   // ── החנות: עמוד, סינון, כרטיס ופרטים ──
   String get screenSubtitle;
   String get showAllAppsButton;

@@ -7,6 +7,7 @@ import 'package:otzaria_l10n/otzaria_l10n.dart';
 import '../models/app_descriptor.dart';
 import '../models/github_release.dart';
 import '../models/github_source.dart';
+import 'custom_app_installer.dart';
 
 /// מדבר עם GitHub עבור תוכנה נוספת: מביא את הגרסה האחרונה, ומוריד ממנה
 /// קובץ.
@@ -116,6 +117,40 @@ class GithubAppClient {
       if (GithubAssetPattern.matches(pattern, asset.name)) return asset;
     }
     return null;
+  }
+
+  /// The file most Windows computers need, or `null` when nothing stands out.
+  /// Only a preselection in the form; the user still sees the whole list.
+  static GithubAsset? suggestAsset(List<GithubAsset> assets) {
+    int? score(String fileName) {
+      final name = fileName.toLowerCase();
+      if (!CustomAppInstaller.supportsPackageName(name)) return null;
+      bool has(String words) =>
+          RegExp('(^|[^a-z0-9])($words)([^a-z0-9]|\$)').hasMatch(name);
+      if (has(
+          r'(arm|aarch|armv|winarm|mac|macos|osx|darwin|linux|android|ios|freebsd)\d*|'
+          'source|sources|src|symbols|pdb|debug')) {
+        return null;
+      }
+      // `win32` often names the platform, as in `app-win32-x64.exe`.
+      final x86 = has('x86|ia32|i386|i686|win32|32bit|32-bit') &&
+          !has('x64|amd64|win64|x86_64|x86-64|64bit|64-bit');
+      return (name.endsWith('.zip') ? 0 : 8) +
+          (name.contains('setup') || name.contains('install') ? 4 : 0) +
+          (name.endsWith('.exe') ? 1 : 0) -
+          (name.contains('portable') ? 6 : 0) -
+          (x86 ? 3 : 0);
+    }
+
+    GithubAsset? best;
+    var bestScore = 0;
+    for (final asset in assets) {
+      final points = score(asset.name);
+      if (points == null || (best != null && points <= bestScore)) continue;
+      best = asset;
+      bestScore = points;
+    }
+    return best;
   }
 
   static final _kleiKodeshX64Pattern =

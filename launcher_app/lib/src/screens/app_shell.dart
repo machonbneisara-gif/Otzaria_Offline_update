@@ -45,6 +45,7 @@ import 'app_report/app_reports_page.dart';
 import 'app_report/crash_prompt_dialog.dart';
 import 'custom_apps/custom_apps_manage_page.dart';
 import 'custom_apps/custom_apps_screen.dart';
+import 'custom_apps/otzaria_program_card.dart';
 import 'error_reports_flow.dart';
 import 'help/help_page.dart';
 import 'home/home_page.dart';
@@ -105,6 +106,7 @@ class AppShell extends StatefulWidget {
     this.sleepInhibitor,
     this.searchFeedback,
     this.errorReports,
+    this.programsHome = programsEdition,
   })  : _stateDir = stateDir,
         _prefsDir = prefsDir;
 
@@ -154,13 +156,19 @@ class AppShell extends StatefulWidget {
   /// מוזרק בבדיקות; המסגרת לוקחת עליו בעלות ומשחררת אותו בפירוק.
   final ErrorReportsController? errorReports;
 
+  /// Home is the programs list, and Otzaria is one card in it.
+  final bool programsHome;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> implements SessionPrompts {
   late final AppSession _session;
-  late final ShellNavigator _navigator = ShellNavigator(canEnter: _canEnter);
+  late final ShellNavigator _navigator = ShellNavigator(
+    canEnter: _canEnter,
+    programsHome: widget.programsHome,
+  );
 
   late final DialogQueue _dialogs = DialogQueue(
     isActive: () => mounted,
@@ -192,6 +200,7 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
       sleepInhibitor: widget.sleepInhibitor,
       searchFeedback: widget.searchFeedback,
       errorReports: widget.errorReports,
+      programsHome: widget.programsHome,
     )
       ..addListener(_onSessionChange)
       ..addListener(_onSessionChangeInStore);
@@ -251,7 +260,7 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
     if (_navigator.section == ShellSection.android &&
         !_navigator.showsTask &&
         !_session.settings.settings.showAndroid) {
-      unawaited(_navigator.select(ShellSection.home));
+      unawaited(_navigator.select(_otzariaSection));
     }
     // תוסף שנמחק בסנכרון בזמן שפרטיו מוצגים — חוזרים לרשימה, כדי שחזרה אחת תספיק.
     if (_navigator.current case PluginDetailRoute(:final id)
@@ -567,6 +576,47 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
         await _session.afterManualRegistration();
       }());
 
+  Widget _programs({String? detailId}) {
+    final s = _session;
+    final model = homeViewModelOf(s);
+    final readOnly = widget.readOnly;
+    return CustomAppsScreen(
+      controller: s.customApps,
+      readOnly: readOnly,
+      mirrorLocked: widget.mirrorLocked,
+      online: onlineState(s),
+      onOpenManage: readOnly
+          ? null
+          : () => unawaited(_navigator.push(const CustomAppsManageRoute())),
+      detailId: detailId,
+      onDetailChanged: (id) => _showDetail(ShellSection.customApps, id),
+      home: (
+        otzariaCard: OtzariaProgramCard(
+          model: model,
+          onOpen: () => unawaited(_goTo(ShellSection.otzariaHome)),
+        ),
+        onAdd: readOnly ? null : () => unawaited(_addProgram()),
+        onCheck: s.checkNow,
+        onDownload: _downloadOtzaria,
+        busy: s.isCheckingNow || s.checkNowBlocked,
+      ),
+    );
+  }
+
+  /// Adding is management, so it passes the same safer-mode gate.
+  Future<void> _addProgram() async {
+    if (!await _canEnter(ShellSection.settings) || !mounted) return;
+    await openAddCustomApp(context, _session.customApps);
+  }
+
+  Future<void> _downloadOtzaria() async {
+    final s = _session;
+    if (!s.settings.settings.hasSyncSelection || onlineState(s) == false) {
+      return;
+    }
+    await s.downloadAll();
+  }
+
   Widget _home() {
     final s = _session;
     return ListenableBuilder(
@@ -609,6 +659,7 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
       ShellSection.settings => context.strings.settings.title,
       ShellSection.help => context.strings.faq.title,
       ShellSection.launcher => context.strings.pages.selfCrumb,
+      ShellSection.otzariaHome => context.strings.customApps.otzariaCardTitle,
     };
   }
 
@@ -661,7 +712,9 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
       };
 
   Widget _sectionWidget(BuildContext context, ShellSection section) {
-    if (section == ShellSection.home) return _home();
+    if (section == ShellSection.home) {
+      return widget.programsHome ? _programs() : _home();
+    }
     final screen = _subPage(section);
     final label = _sectionLabel(context, section);
     final detail = _detailId(section);
@@ -679,7 +732,16 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
         onBack: _navigator.back,
         onHome: () => unawaited(_goTo(ShellSection.home)),
         trail: [
-          if (detailLabel == null)
+          if (_navigator.stack.length > 2 &&
+              _navigator.stack[1] ==
+                  const SectionRoute(ShellSection.otzariaHome))
+            (
+              label: _sectionLabel(context, ShellSection.otzariaHome),
+              onTap: () => unawaited(_goTo(ShellSection.otzariaHome)),
+            ),
+          if (widget.programsHome && section == ShellSection.customApps)
+            (label: detailLabel ?? label, onTap: null)
+          else if (detailLabel == null)
             (label: label, onTap: null)
           else ...[
             (label: label, onTap: _navigator.back),
@@ -690,6 +752,27 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
       child: screen,
     );
   }
+
+  /// The regular home has no page header of its own, so one sits above it.
+  Widget _otzariaHome() => Builder(
+        builder: (context) => Column(
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: LayoutConstraints.panelContentMaxWidth +
+                      LayoutConstraints.pagePadding.horizontal,
+                ),
+                child: Padding(
+                  padding: LayoutConstraints.pagePadding.copyWith(bottom: 0),
+                  child: SubPageHeaderScope.maybeOf(context),
+                ),
+              ),
+            ),
+            Expanded(child: _home()),
+          ],
+        ),
+      );
 
   Widget _subPage(ShellSection section) {
     final s = _session;
@@ -703,6 +786,9 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
           busy: s.appInstallBlocked,
           onReinstall: () => _updateOnly(GuidanceItem.app, reinstallApp: true),
         ),
+      ShellSection.otzariaHome => _otzariaHome(),
+      ShellSection.customApps when widget.programsHome =>
+        _programs(detailId: _detailId(ShellSection.customApps)),
       ShellSection.customApps => CustomAppsScreen(
           controller: s.customApps,
           readOnly: widget.readOnly,
@@ -831,7 +917,9 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
               ? () => unawaited(_navigator.push(const AppReportsRoute()))
               : null,
           launcherUpdate: s.launcherUpdate,
-          onOpenLauncherUpdate: () => unawaited(_goTo(ShellSection.launcher)),
+          onOpenLauncherUpdate: widget.programsHome
+              ? null
+              : () => unawaited(_goTo(ShellSection.launcher)),
           onEditFaq: () => unawaited(_editFaq()),
           // `select` ולא מעל ההגדרות: הדף אינו נעול, ו"חזרה" ממנו מובילה לבית.
           onOpenOtzariaAdvanced: () => unawaited(_goTo(ShellSection.otzaria)),
@@ -1108,6 +1196,10 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
 
   void _dismissTask() => _session.tasks.dismiss();
 
+  /// Where Otzaria's own state is shown.
+  ShellSection get _otzariaSection =>
+      widget.programsHome ? ShellSection.otzariaHome : ShellSection.home;
+
   void _leaveTaskTo(ShellSection section) {
     _session.tasks.leaveTask();
     unawaited(_goTo(section));
@@ -1170,12 +1262,12 @@ class _AppShellState extends State<AppShell> implements SessionPrompts {
             onRetry: () => unawaited(s.retryUpdateHere()),
             onHide: () {
               s.tasks.hideUpdate();
-              unawaited(_goTo(ShellSection.home));
+              unawaited(_goTo(_otzariaSection));
             },
             // מצב התוכנה וההמשך שלה בבית — אין לה דף משלה.
             onOpenPage: (stage) => _leaveTaskTo(switch (stage) {
               GuidanceItem.library => ShellSection.library,
-              GuidanceItem.app => ShellSection.home,
+              GuidanceItem.app => _otzariaSection,
               GuidanceItem.plugins => ShellSection.plugins,
             }),
             onReindex: library.hasPendingReindex

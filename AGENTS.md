@@ -2351,6 +2351,15 @@ forever; and the new bundle gets `xattr -dr com.apple.quarantine`, because a zip
 reached the drive through a browser or AirDrop carries the flag and Gatekeeper then
 blocks the launcher on a machine with no internet to fix it.
 
+**The programs edition is one compile-time flag, not a fork.**
+`--dart-define=PROGRAMS_EDITION=true` (`programsEdition` in `otzaria_l10n`,
+built by `build-programs-exe.yml`) makes the custom programs the home and puts
+Otzaria's home under one card (`ShellNavigator.programsHome`). It reads the same
+`OtzariaData`. Self-update and the launcher's own problem reports are off there:
+the official release would replace it, and Otzaria did not make this build. Its
+`PAYLOAD_BUILD_ID` must differ from `build-exe.yml`'s, or switching exes over
+one `app-files` keeps running the other build.
+
 ### 5.9 UI and platform
 
 **`launcher_app/macos/` is tracked in git** with non-default settings (product name,

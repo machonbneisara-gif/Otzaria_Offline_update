@@ -123,7 +123,8 @@ class LauncherUpdateController extends ChangeNotifier
   /// כל קריאה מרעננת; קוראים חופפים ממתינים כולם לתוצאת הבדיקה האחרונה.
   /// כשל רשת נשמר בשקט, ותוצאה שנפסלה אינה משחררת את הפעולה הממתינה.
   Future<void> checkOnline() {
-    if (isDisposed) return Future.value();
+    // An unasked check must not count as proof of a connection.
+    if (isDisposed || !_updater.enabled) return Future.value();
     final generation = ++_onlineCheckGeneration;
     final completion = _onlineCheck ??= Completer<void>();
     unawaited(_checkOnline(generation).then((_) {

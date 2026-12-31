@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:otzaria_l10n/otzaria_l10n.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
@@ -11,9 +12,6 @@ abstract final class InstanceLock {
   static const String fileName = 'instance.lock';
 
   static const String windowClassName = 'FLUTTER_RUNNER_WIN32_WINDOW';
-
-  static const String windowTitle =
-      '\u05E2\u05D3\u05DB\u05D5\u05E0\u05D9 \u05D0\u05D5\u05E6\u05E8\u05D9\u05D0';
 
   static RandomAccessFile? _held;
 
@@ -157,6 +155,13 @@ abstract final class InstanceLock {
 
   static void focusOtherInstance() {
     if (!Platform.isWindows) return;
+    // The other edition locks the same machine under its own title.
+    for (final title in WindowTitles.all) {
+      if (_focus(title)) return;
+    }
+  }
+
+  static bool _focus(String windowTitle) {
     final className = windowClassName.toNativeUtf16();
     final title = windowTitle.toNativeUtf16();
     final owner = calloc<Uint32>();
@@ -164,12 +169,12 @@ abstract final class InstanceLock {
       var window = 0;
       while (true) {
         window = FindWindowEx(0, window, className, title);
-        if (window == 0) return;
+        if (window == 0) return false;
         GetWindowThreadProcessId(window, owner);
         if (owner.value == pid) continue;
         if (IsIconic(window) != 0) ShowWindow(window, SW_RESTORE);
         SetForegroundWindow(window);
-        return;
+        return true;
       }
     } finally {
       free(owner);

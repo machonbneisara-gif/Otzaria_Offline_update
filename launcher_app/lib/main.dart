@@ -201,16 +201,19 @@ void main() {
       }
 
       // נעילת ההפעלה ויומן הלאנצ'ר באותה תיקייה — ראו `LauncherCrashSession`.
-      final appReports = AppReportsController.forState(
-        stateDir: paths.stateDir,
-        logsDirectory: AppLogger.instance.logDir,
-        settings: settings,
-        machineDir: AppPaths.machineStateDir(
-          Platform.environment,
-          isWindows: Platform.isWindows,
-          isMacOS: Platform.isMacOS,
-        ),
-      );
+      // Problem reports go to the Otzaria Project, which did not make this build.
+      final appReports = programsEdition
+          ? null
+          : AppReportsController.forState(
+              stateDir: paths.stateDir,
+              logsDirectory: AppLogger.instance.logDir,
+              settings: settings,
+              machineDir: AppPaths.machineStateDir(
+                Platform.environment,
+                isWindows: Platform.isWindows,
+                isMacOS: Platform.isMacOS,
+              ),
+            );
       // הנעילה נפתחת כאן, לא אחרי הפריים: עלייה שנתקעת לפניו תישאר עם ראיה.
       // הזיהוי והכתיבה אסינכרוניים ואינם עוצרים את הפריים (§5.9).
       unawaited(
@@ -254,6 +257,9 @@ Future<void> _prepareWindow() async {
   try {
     await windowManager.ensureInitialized();
     await windowManager.setMinimumSize(const Size(760, 560));
+    if (programsEdition) {
+      await windowManager.setTitle(AppL10n.strings.shell.appTitle);
+    }
     // ב-macOS המערכת מציירת את שלושת הכפתורים העגולים, ו-`AppTitleBar` אינו
     // מצייר את שלו; בווינדוס `false`, אחרת היו מופיעים כפולים.
     await windowManager.setTitleBarStyle(

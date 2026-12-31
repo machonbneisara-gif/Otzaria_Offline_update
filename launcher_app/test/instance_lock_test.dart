@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:launcher_app/src/services/instance_lock.dart';
+import 'package:otzaria_l10n/otzaria_l10n.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -221,7 +222,7 @@ Future<void> main(List<String> args) async {
   });
 
   test('the window it focuses is the one the Windows runner creates', () {
-    final escaped = InstanceLock.windowTitle.codeUnits
+    final escaped = WindowTitles.otzariaHe.codeUnits
         .map((c) => c < 0x80
             ? String.fromCharCode(c)
             : '\\u${c.toRadixString(16).toUpperCase().padLeft(4, '0')}')

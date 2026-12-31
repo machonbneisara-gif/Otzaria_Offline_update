@@ -54,9 +54,11 @@ class LauncherSelfUpdater {
     LauncherSelfInstaller? installer,
     LauncherInstallLayout? layout,
     bool resolveLayout = true,
+    bool enabled = !programsEdition,
   }) {
     final client = httpClient ?? http.Client();
     return LauncherSelfUpdater._(
+      enabled: enabled,
       releaseClient: releaseClient ?? LauncherReleaseClient(httpClient: client),
       mirror: mirror ??
           LauncherUpdateMirror(
@@ -70,6 +72,7 @@ class LauncherSelfUpdater {
   }
 
   LauncherSelfUpdater._({
+    required this.enabled,
     required LauncherReleaseClient releaseClient,
     required LauncherUpdateMirror mirror,
     required LauncherSelfInstaller installer,
@@ -79,6 +82,8 @@ class LauncherSelfUpdater {
         _installer = installer,
         _layout = layout;
 
+  /// Off in the programs edition: the official release would replace it.
+  final bool enabled;
   final LauncherReleaseClient _releaseClient;
   final LauncherUpdateMirror _mirror;
   final LauncherSelfInstaller _installer;
@@ -93,8 +98,8 @@ class LauncherSelfUpdater {
   String? get executablePath => _layout?.executablePath;
 
   /// בדיקה קלה ברשת: מה הגרסה היציבה האחרונה. לא מוריד דבר.
-  Future<LauncherRelease?> peekLatestOnline() =>
-      _releaseClient.fetchLatestStable();
+  Future<LauncherRelease?> peekLatestOnline() async =>
+      enabled ? _releaseClient.fetchLatestStable() : null;
 
   /// מוריד את הגרסה שברשת אל התיקייה שלצד התוכנה. **דורש אינטרנט.**
   ///
@@ -134,8 +139,8 @@ class LauncherSelfUpdater {
 
     return LauncherUpdateCheck(
       currentVersion: currentVersion,
-      mirrored: await _mirror.load(),
-      canInstall: layout != null,
+      mirrored: enabled ? await _mirror.load() : null,
+      canInstall: enabled && layout != null,
     );
   }
 

@@ -89,7 +89,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotRegex(CI, r"(?m)^\s+cache-key: .*build")
 
     def test_manual_workflows_are_bounded_cached_and_uncompressed(self):
-        for name in ("build-exe.yml", "build-macos.yml"):
+        for name in ("build-exe.yml", "build-programs-exe.yml", "build-macos.yml"):
             text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
             self.assertIn("timeout-minutes: 40", text)
             self.assertIn("cache: true", text)

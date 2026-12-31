@@ -3785,6 +3785,9 @@ class _GatedNoticesStore extends MemoryNoticesStore {
 /// הורדת לאנצ'ר מדומה: מתקדמת בצעדים, בודקת עצירה בין צעד לצעד, ומסתיימת
 /// רק כשהבדיקה משחררת את [gate]. [ready] — גרסה שכבר יושבת במראה.
 class _SteppedLauncher implements LauncherSelfUpdater {
+  @override
+  bool get enabled => true;
+
   String? ready = 'v8.0.0';
   final calls = <String>[];
   Completer<void> gate = Completer<void>();

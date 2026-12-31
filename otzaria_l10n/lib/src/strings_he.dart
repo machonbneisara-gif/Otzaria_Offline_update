@@ -1,5 +1,6 @@
 import 'app_language.dart';
 import 'app_strings.dart';
+import 'edition.dart';
 import 'plural.dart';
 import 'storage_failure.dart' show DriveCheckTool;
 
@@ -186,7 +187,8 @@ class _Shell extends ShellStrings {
   const _Shell();
 
   @override
-  String get appTitle => 'עדכוני אוצריא';
+  String get appTitle =>
+      programsEdition ? WindowTitles.programsHe : WindowTitles.otzariaHe;
   @override
   String get otzariaLogoLabel => 'אוצריא';
   @override
@@ -1959,7 +1961,9 @@ class _Settings extends SettingsScreenStrings {
   String get resetDoneSnack => 'ההגדרות אופסו';
 
   @override
-  String aboutTitle(String version) => 'עדכוני אוצריא ${_ltr(version)}';
+  String aboutTitle(String version) => programsEdition
+      ? 'עדכוני תוכנות ${_ltr(version)}, מבוסס על עדכוני אוצריא של פרויקט אוצריא (${_ltr('otzaria.org')})'
+      : 'עדכוני אוצריא ${_ltr(version)}';
   @override
   String get aboutSubtitle => 'בדיקה אם יש גרסה חדשה';
   @override
@@ -4805,6 +4809,25 @@ class _CustomApps extends CustomAppsStrings {
   String get removeDialogConfirm => 'הסרה';
   @override
   String removedSnack(String name) => '$name הוסרה';
+
+  @override
+  String get programsTitle => 'התוכנות שלי';
+  @override
+  String get programsSubtitle =>
+      'במחשב עם אינטרנט מורידים עדכונים לכונן, ומתקינים אותם בכל מחשב.';
+  @override
+  String get otzariaCardDescription => 'תוכנת אוצריא, הספרייה והתוספים.';
+  @override
+  String get otzariaCardTitle => 'אוצריא';
+  @override
+  String get openOtzariaButton => 'פתיחה';
+  @override
+  String get otzariaTaskChip => 'פעולה פתוחה';
+  @override
+  String get programsEmptyTitle => 'הוספת התוכנה הראשונה';
+  @override
+  String get programsEmptyBody =>
+      'מתאימה כל תוכנה שיש לה הורדה ל-Windows ב-GitHub. מדביקים את הקישור שלה ובוחרים את קובץ ההתקנה.';
 
   @override
   String get screenSubtitle =>

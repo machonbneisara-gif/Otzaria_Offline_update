@@ -22,6 +22,26 @@ void main() {
     expect(nav.back(), isFalse);
   });
 
+  test('programs home: Otzaria pages go back through its own home', () {
+    final nav = ShellNavigator(programsHome: true);
+    addTearDown(nav.dispose);
+    nav.push(const PluginDetailRoute('x'));
+    expect(nav.stack, [
+      const HomeRoute(),
+      const SectionRoute(ShellSection.otzariaHome),
+      const SectionRoute(ShellSection.plugins),
+      const PluginDetailRoute('x'),
+    ]);
+
+    // The programs list is the home itself.
+    nav.select(ShellSection.customApps);
+    expect(nav.stack, [const HomeRoute()]);
+    nav.push(const CustomAppDetailRoute('a'));
+    expect(nav.section, ShellSection.customApps);
+    expect(nav.back(), isTrue);
+    expect(nav.stack, [const HomeRoute()]);
+  });
+
   test('בחירת מקטע בונה אותו, והבנייה נשמרת אחרי יציאה', () {
     nav.select(ShellSection.plugins);
     expect(nav.section, ShellSection.plugins);

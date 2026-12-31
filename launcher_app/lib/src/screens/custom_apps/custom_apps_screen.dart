@@ -14,6 +14,15 @@ import 'custom_app_detail_view.dart';
 import 'custom_app_install_action.dart';
 import 'custom_app_store_card.dart';
 
+/// What the programs home adds to the list of programs.
+typedef ProgramsHome = ({
+  Widget otzariaCard,
+  VoidCallback? onAdd,
+  Future<void> Function() onCheck,
+  Future<void> Function() onDownload,
+  bool busy,
+});
+
 /// "תוכנות נוספות" בערכת החנות. כאן רק הורדה, התקנה והפעלה; ההוספה
 /// והניהול בהגדרות (`CustomAppsManagePage`).
 class CustomAppsScreen extends StatefulWidget {
@@ -26,6 +35,7 @@ class CustomAppsScreen extends StatefulWidget {
     this.onDetailChanged,
     this.online,
     this.onOpenManage,
+    this.home,
   });
 
   final CustomAppsController controller;
@@ -45,6 +55,9 @@ class CustomAppsScreen extends StatefulWidget {
 
   /// "ניהול התוכנות" כשאין עדיין אף תוכנה. `null` — אין כניסה (כונן מוגן).
   final VoidCallback? onOpenManage;
+
+  /// The screen is the app's home (`programsEdition`), with Otzaria as a card.
+  final ProgramsHome? home;
 
   @override
   State<CustomAppsScreen> createState() => _CustomAppsScreenState();
@@ -159,17 +172,21 @@ class _CustomAppsScreenState extends State<CustomAppsScreen> {
 
   List<Widget> _slivers(BuildContext context) {
     final t = context.strings.customApps;
-    final busy = _c.isCheckingAll || _c.isDownloadingAll;
-    final online =
-        _c.hasOnlineSources && !widget.readOnly && widget.online != false;
+    final home = widget.home;
+    final busy = _c.isCheckingAll || _c.isDownloadingAll || home?.busy == true;
+    final online = (_c.hasOnlineSources || home != null) &&
+        !widget.readOnly &&
+        // At home "check" is also how a computer that just connected finds out.
+        (home != null || widget.online != false);
     final visible = _c.visibleApps;
+    final lead = home != null && _c.page == CustomAppsPage.all ? 1 : 0;
     final progress = _progress(context);
 
     return [
       StoreBody.block(
         StorePageHead(
-          title: t.screenTitle,
-          description: t.screenSubtitle,
+          title: home == null ? t.screenTitle : t.programsTitle,
+          description: home == null ? t.screenSubtitle : t.programsSubtitle,
           actions: [
             if (online) ...[
               ActionButton.ghost(
@@ -181,25 +198,38 @@ class _CustomAppsScreenState extends State<CustomAppsScreen> {
               ActionButton.ghost(
                 text: t.downloadAllButton,
                 icon: FluentIcons.arrow_download_20_regular,
-                onPressed: _c.canDownloadAll ? _downloadAll : null,
+                onPressed: _c.canDownloadAll && !busy ? _downloadAll : null,
               ),
             ],
+            if (home != null && _c.hasApps && widget.onOpenManage != null)
+              ActionButton.ghost(
+                text: t.openManagerButton,
+                icon: FluentIcons.settings_20_regular,
+                onPressed: widget.onOpenManage,
+              ),
+            if (home?.onAdd case final add?)
+              ActionButton.recommended(
+                text: t.addButton,
+                icon: FluentIcons.add_20_regular,
+                onPressed: _c.isBusy ? null : add,
+              ),
           ],
         ),
       ),
       if (progress != null) StoreBody.block(progress, bottom: 14),
       if (_c.categories.isNotEmpty)
         StoreBody.block(_categories(context), bottom: 14),
-      if (visible.isEmpty)
+      if (visible.isEmpty && lead == 0)
         StoreBody.block(_emptyState(context))
       else
         SliverGrid.builder(
           gridDelegate: StoreGridDelegate(
             textScale: MediaQuery.textScalerOf(context).scale(1),
           ),
-          itemCount: visible.length,
+          itemCount: visible.length + lead,
           itemBuilder: (context, index) {
-            final app = visible[index];
+            if (index < lead) return home!.otzariaCard;
+            final app = visible[index - lead];
             return CustomAppStoreCard(
               controller: _c,
               app: app,
@@ -211,6 +241,23 @@ class _CustomAppsScreenState extends State<CustomAppsScreen> {
               onDownload: () => _download(app),
             );
           },
+        ),
+      if (home != null && !_c.hasApps)
+        StoreBody.block(
+          EmptyState(
+            icon: FluentIcons.apps_add_in_24_regular,
+            title: t.programsEmptyTitle,
+            body: !widget.readOnly
+                ? t.programsEmptyBody
+                : widget.mirrorLocked
+                    ? t.emptyMirrorLockedBody
+                    : t.emptyReadOnlyBody,
+            actions: [
+              if (home.onAdd case final add?)
+                ActionButton.neutral(text: t.addButton, onPressed: add),
+            ],
+          ),
+          top: 16,
         ),
     ];
   }
@@ -392,7 +439,10 @@ class _CustomAppsScreenState extends State<CustomAppsScreen> {
   }
 
   Future<void> _checkAll() async {
-    final result = await _c.checkAllOnline();
+    final (result, _) = await (
+      _c.checkAllOnline(),
+      widget.home?.onCheck() ?? Future<void>.value(),
+    ).wait;
     if (result.checked == 0) return;
     final t = AppL10n.strings.customApps;
 
@@ -416,7 +466,18 @@ class _CustomAppsScreenState extends State<CustomAppsScreen> {
   }
 
   Future<void> _downloadAll() async {
+    final cancelled = await _downloadPrograms();
+    // Otzaria's download opens its own progress page, so it comes last.
+    if (!cancelled && mounted) await widget.home?.onDownload();
+  }
+
+  Future<bool> _downloadPrograms() async {
     final result = await _c.downloadAllOutdated();
+    _reportDownloads(result);
+    return result.cancelled;
+  }
+
+  void _reportDownloads(CustomAppsBatchDownloadResult result) {
     final t = AppL10n.strings.customApps;
     if (result.cancelled) {
       // What finished or failed before the cancel is still news.

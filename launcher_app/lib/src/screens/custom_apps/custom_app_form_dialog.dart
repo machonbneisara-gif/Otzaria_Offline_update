@@ -213,6 +213,13 @@ class _CustomAppFormDialogState extends State<CustomAppFormDialog> {
         _isFetching = false;
         // שם ברירת מחדל מהריפו, רק כשהמשתמש עוד לא כתב אחד משלו.
         if (_name.text.isEmpty) _name.text = parsed.repo;
+        // A preselection only: a direct link or a saved choice wins over it.
+        if (programsEdition &&
+            linked == null &&
+            _keptAssetPattern == null &&
+            release != null) {
+          _selectedAsset = GithubAppClient.suggestAsset(release.assets);
+        }
       });
       if (linked != null && release != null) {
         final assets = release.assets;

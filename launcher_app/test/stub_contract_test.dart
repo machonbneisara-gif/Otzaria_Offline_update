@@ -132,6 +132,14 @@ void main() {
       read('../.github/workflows/build-exe.yml'),
       contains(r'PAYLOAD_BUILD_ID: ${{ github.sha }}'),
     );
+    // Same commit, other build: without its own id app-files stays the old one.
+    expect(
+      read('../.github/workflows/build-programs-exe.yml'),
+      allOf(
+        contains(r'PAYLOAD_BUILD_ID: P${{ github.sha }}'),
+        contains('--dart-define=PROGRAMS_EDITION=true'),
+      ),
+    );
   });
 
   test('בניית CI שאינה release אינה נושאת את גרסת ה-release, ומסומנת בקומיט',

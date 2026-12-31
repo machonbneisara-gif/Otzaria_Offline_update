@@ -49,6 +49,38 @@ void main() {
         }),
       );
 
+  group('suggestAsset', () {
+    String? pick(List<String> names) => GithubAppClient.suggestAsset([
+          for (final name in names)
+            GithubAsset(name: name, downloadUrl: '', sizeBytes: 1),
+        ])?.name;
+
+    test('prefers the 64-bit Windows installer', () {
+      expect(
+        pick([
+          'app-1.2-linux.zip',
+          'app-1.2-portable-x64.zip',
+          'app-setup-1.2-arm64.exe',
+          'app-setup-1.2-x86.exe',
+          'app-setup-1.2-x64.exe',
+          'app-setup-1.2-x64.exe.sha256',
+        ]),
+        'app-setup-1.2-x64.exe',
+      );
+      expect(pick(['a_x86_64.msi', 'a_i686.msi']), 'a_x86_64.msi');
+      expect(pick(['app-darwin.zip', 'app-win.zip']), 'app-win.zip');
+      expect(
+        pick(['app-win32-ia32.exe', 'app-win32-x64.exe']),
+        'app-win32-x64.exe',
+      );
+    });
+
+    test('nothing for Windows — nothing is suggested', () {
+      expect(pick(['app.dmg', 'app-arm64.exe', 'app.tar.gz']), isNull);
+      expect(pick(['a-linux64.zip', 'a-mac64.zip', 'a_osx64.zip']), isNull);
+    });
+  });
+
   group('בחירת הגרסה', () {
     test('היציבה האחרונה מנצחת, גם כשיש pre-release חדש ממנה', () async {
       final client = clientReturning([

@@ -1221,6 +1221,30 @@ void main() {
       expect(await made.withChangelog(release), same(release));
     });
 
+    test('programs edition: neither the net nor the drive offers an update',
+        () async {
+      await updater().downloadToMirror(release: _release());
+      final made = LauncherSelfUpdater(
+        dataDir: temp.path,
+        httpClient: MockClient((_) async => fail('no request expected')),
+        resolveLayout: false,
+        enabled: false,
+      );
+      addTearDown(made.dispose);
+
+      expect(await made.peekLatestOnline(), isNull);
+      final check = await made.checkForUpdate();
+      expect(check.updateAvailable, isFalse);
+      expect(check.canInstall, isFalse);
+
+      final controller =
+          LauncherUpdateController(dataDir: temp.path, updater: made);
+      addTearDown(controller.dispose);
+      await controller.checkOnline();
+      // Otherwise an offline computer would look connected.
+      expect(controller.onlineCheckedAt, isNull);
+    });
+
     test('בדיקה מקומית על תיקייה ריקה: אין עדכון, ואין זריקה', () async {
       final check = await updater().checkForUpdate();
 
@@ -1670,6 +1694,9 @@ class _PeekQueueUpdater implements LauncherSelfUpdater {
   final peeks = <Completer<LauncherRelease?>>[];
   bool holdChangelogs = false;
   final changelogs = <Completer<LauncherRelease>>[];
+
+  @override
+  bool get enabled => true;
 
   @override
   Future<LauncherRelease?> peekLatestOnline() {

@@ -16,6 +16,9 @@ enum ShellSection {
 
   /// עדכון הכלי הזה — מהשורה שבתחתית הבית.
   launcher,
+
+  /// Otzaria's own home, when the programs list is the home (`programsHome`).
+  otzariaHome,
 }
 
 /// יעד בתוך גוף החלון. אין `Navigator.push`: שורת הכותרת נשארת תמיד.
@@ -165,9 +168,29 @@ typedef ShellGate = FutureOr<bool> Function(ShellSection section);
 /// מחסנית היעדים של הגוף. הבסיס תמיד [HomeRoute]; כל כניסה למקטע עוברת
 /// ב-[canEnter], כך ששום נתיב (סרגל, אריח, שורת כותרת) לא עוקף אותו.
 class ShellNavigator extends ChangeNotifier {
-  ShellNavigator({this.canEnter});
+  ShellNavigator({this.canEnter, this.programsHome = false});
 
   final ShellGate? canEnter;
+
+  /// Home is the programs list, and Otzaria's pages sit under its own home.
+  final bool programsHome;
+
+  static const _underOtzaria = {
+    ShellSection.otzaria,
+    ShellSection.android,
+    ShellSection.library,
+    ShellSection.plugins,
+    ShellSection.reports,
+  };
+
+  List<ShellRoute> _pathTo(ShellSection section) => [
+        const HomeRoute(),
+        if (programsHome && _underOtzaria.contains(section))
+          const SectionRoute(ShellSection.otzariaHome),
+        if (section != ShellSection.home &&
+            !(programsHome && section == ShellSection.customApps))
+          SectionRoute(section),
+      ];
   final List<ShellRoute> _stack = [const HomeRoute()];
   final Set<ShellSection> _built = {ShellSection.home};
 
@@ -182,10 +205,12 @@ class ShellNavigator extends ChangeNotifier {
   Set<ShellSection> get builtSections => Set.unmodifiable(_built);
 
   /// מעבר למקטע מהסרגל או מאריח: המחסנית מתאפסת ל"בית ← מקטע".
-  Future<bool> select(ShellSection section) => _enter(section, [
-        const HomeRoute(),
-        if (section != ShellSection.home) SectionRoute(section),
-      ]);
+  Future<bool> select(ShellSection section) => _enter(
+        programsHome && section == ShellSection.customApps
+            ? ShellSection.home
+            : section,
+        _pathTo(section),
+      );
 
   /// דף משנה בתוך מקטע (פרטי תוסף, ניהול תוכנות) — מעל "בית ← מקטע", כך
   /// שחזרה מובילה לרשימה.
@@ -215,11 +240,7 @@ class ShellNavigator extends ChangeNotifier {
             CustomAppsManageRoute() ||
             PluginFilterRoute() ||
             AppReportsRoute():
-        return _enter(route.section, [
-          const HomeRoute(),
-          if (route.section != ShellSection.home) SectionRoute(route.section),
-          route,
-        ]);
+        return _enter(route.section, [..._pathTo(route.section), route]);
     }
   }
 

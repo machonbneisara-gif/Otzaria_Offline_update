@@ -27,6 +27,12 @@
 // חייב להתאים למזהה שב-stub.rc.
 #define PAYLOAD_RESOURCE_ID 100
 
+#ifdef PROGRAMS_EDITION
+static const wchar_t kWindowTitle[] = L"עדכוני תוכנות";
+#else
+static const wchar_t kWindowTitle[] = L"עדכוני אוצריא";
+#endif
+
 // כותרת ה-payload המוטמע. **חייבת להתאים ל-`pack_payload.ps1`**, שבונה אותו;
 // `stub_contract_test.dart` מאמת את המספרים.
 static const char kPayloadMagic[8] = {'O', 'T', 'Z', 'P', 'A', 'Y', '1', '\0'};
@@ -195,7 +201,7 @@ static int ReportFailure(void) {
               L"הכנת התוכנה להרצה נכשלה.\n\n"
               L"יש להעתיק את הקובץ לכונן שיש בו מקום פנוי והרשאת כתיבה, "
               L"ולהריץ אותו משם שוב.",
-              L"עדכוני אוצריא",
+              kWindowTitle,
               MB_OK | MB_ICONERROR | MB_RTLREADING | MB_RIGHT);
   return EXIT_FAILURE;
 }
@@ -208,7 +214,7 @@ static int ReportTemporaryLocation(void) {
               L"כל מה שהיא מורידה משם נמחק יחד עם התיקייה הזמנית. "
               L"יש לחלץ את הקובץ לדיסק און קי או לכונן חיצוני "
               L"ולהפעיל אותו משם.",
-              L"עדכוני אוצריא",
+              kWindowTitle,
               MB_OK | MB_ICONWARNING | MB_RTLREADING | MB_RIGHT);
   return EXIT_FAILURE;
 }
@@ -222,7 +228,7 @@ static int ReportSystemDrive(void) {
               L"הראשי של המחשב.\n\n"
               L"יש להעתיק את כל תיקיית התוכנה (כולל התיקייה app-files) "
               L"לכונן הנייד ולהפעיל אותה משם.",
-              L"עדכוני אוצריא",
+              kWindowTitle,
               MB_OK | MB_ICONWARNING | MB_RTLREADING | MB_RIGHT);
   return EXIT_FAILURE;
 }
@@ -632,7 +638,6 @@ static const COLORREF kOnSurfaceColor = RGB(0x20, 0x1B, 0x13);
 static const COLORREF kOnSurfaceVariantColor = RGB(0x4F, 0x45, 0x39);
 
 static const wchar_t kProgressClass[] = L"OtzariaStubProgress";
-static const wchar_t kWindowTitle[] = L"עדכוני אוצריא";
 static const wchar_t kProgressTitle[] = L"מכין את התוכנה להרצה";
 static const wchar_t kProgressSubtitle[] = L"התוכנה תיפתח מיד בסיום.";
 static const wchar_t kUnpackingText[] = L"פורש את הקבצים…";

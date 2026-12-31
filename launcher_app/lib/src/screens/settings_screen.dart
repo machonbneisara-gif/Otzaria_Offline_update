@@ -814,7 +814,11 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         title: t.aboutTitle(launcherVersion),
-        subtitle: newer == null ? t.aboutSubtitle : t.aboutNewVersion(newer),
+        subtitle: onOpenLauncherUpdate == null
+            ? null
+            : newer == null
+                ? t.aboutSubtitle
+                : t.aboutNewVersion(newer),
         onTap: onOpenLauncherUpdate,
       );
     }

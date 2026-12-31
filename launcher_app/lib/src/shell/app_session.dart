@@ -91,6 +91,7 @@ class AppSession extends ChangeNotifier {
     @visibleForTesting AfterLauncherUpdateStore? afterLauncherUpdate,
     @visibleForTesting this.closeDeliveryPatience = const Duration(seconds: 10),
     @visibleForTesting WriteBehindPool? driveWrites,
+    this.programsHome = programsEdition,
   })  : _prefsDir = prefsDir,
         _noticesStore = noticesStore,
         _injectedDriveWrites = driveWrites,
@@ -220,6 +221,9 @@ class AppSession extends ChangeNotifier {
 
   /// `mirror/` נעולה אך תיקיות הנתונים כתיבות — ראו [AppPaths.mirrorLocked].
   final bool mirrorLocked;
+
+  /// The programs are the home, so the startup check covers them too.
+  final bool programsHome;
 
   /// איסוף ושליחה של דוחות ומשוב כבויים רק כשגם הנתונים אינם כתיבים.
   bool get reportsBlocked =>
@@ -528,7 +532,8 @@ class AppSession extends ChangeNotifier {
     _applySettings(s);
 
     unawaited(_plugins.load());
-    unawaited(_customApps.load());
+    _programsLoaded = _customApps.load();
+    unawaited(_programsLoaded);
     if (s.autoCheckUpdates) {
       _startupLocal.complete(_asCheck(checkAll).catchError((_) {}));
     } else {
@@ -556,6 +561,9 @@ class AppSession extends ChangeNotifier {
     _startupOnline = online.catchError((_) {}).whenComplete(() {
       if (isActive) _update(() => _startupOnlineDone = true);
     });
+    if (programsHome && s.autoCheckUpdates && !readOnly) {
+      unawaited(_checkProgramsAfterStartup());
+    }
     final scope = _askPersonalScopeAfter(crashCheck);
     unawaited(scope);
     if (!readOnly) unawaited(_resumeAfterLauncherUpdate(scope));
@@ -563,6 +571,15 @@ class AppSession extends ChangeNotifier {
       Future.wait([_startupLocal.future, _startupOnline])
           .then((_) => registerPendingMachine()),
     );
+  }
+
+  Future<void> _programsLoaded = Future<void>.value();
+
+  Future<void> _checkProgramsAfterStartup() async {
+    await Future.wait([_programsLoaded, _startupOnline]);
+    if (isActive && onlineState(this) == true) {
+      await _customApps.checkAllOnline();
+    }
   }
 
   @override

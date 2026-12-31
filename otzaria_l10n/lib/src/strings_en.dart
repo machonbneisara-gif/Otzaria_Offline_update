@@ -1,5 +1,6 @@
 import 'app_language.dart';
 import 'app_strings.dart';
+import 'edition.dart';
 import 'plural.dart';
 import 'storage_failure.dart' show DriveCheckTool;
 
@@ -190,7 +191,8 @@ class _Shell extends ShellStrings {
   const _Shell();
 
   @override
-  String get appTitle => 'Otzaria Updates';
+  String get appTitle =>
+      programsEdition ? WindowTitles.programsEn : WindowTitles.otzariaEn;
   @override
   String get otzariaLogoLabel => 'Otzaria';
   @override
@@ -2046,7 +2048,9 @@ class _Settings extends SettingsScreenStrings {
   String get resetDoneSnack => 'Settings were reset';
 
   @override
-  String aboutTitle(String version) => 'Otzaria Updates $version';
+  String aboutTitle(String version) => programsEdition
+      ? 'Program Updates $version, based on Otzaria Updates by the Otzaria Project (otzaria.org)'
+      : 'Otzaria Updates $version';
   @override
   String get aboutSubtitle => 'Check whether a new version exists';
   @override
@@ -5095,6 +5099,26 @@ class _CustomApps extends CustomAppsStrings {
   String get removeDialogConfirm => 'Remove';
   @override
   String removedSnack(String name) => '$name was removed';
+
+  @override
+  String get programsTitle => 'My programs';
+  @override
+  String get programsSubtitle =>
+      'Download updates to the drive on a computer with internet, then install them on any computer.';
+  @override
+  String get otzariaCardDescription =>
+      'The Otzaria app, its library and its plugins.';
+  @override
+  String get otzariaCardTitle => 'Otzaria';
+  @override
+  String get openOtzariaButton => 'Open';
+  @override
+  String get otzariaTaskChip => 'Task open';
+  @override
+  String get programsEmptyTitle => 'Add your first program';
+  @override
+  String get programsEmptyBody =>
+      'Any program with a Windows download on GitHub works. Paste its GitHub link and choose the installer.';
 
   @override
   String get screenSubtitle =>
